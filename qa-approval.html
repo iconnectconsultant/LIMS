@@ -1,0 +1,137 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8"/>
+  <meta name="viewport" content="width=device-width, initial-scale=1"/>
+  <link rel="stylesheet" href="css/app.css"/>
+  <link rel="stylesheet" href="css/themes.css"/>
+<title>QA Approval – I Connect Pharma LIMS</title>
+</head>
+<body>
+
+  <div class="container">
+    <div class="grid">
+      <div class="card" style="grid-column:span 8;">
+        <div class="hd">
+          <h3 id="hdr">QA Approval</h3>
+          <div class="row">
+            <a class="btn" id="back" href="#">Back</a>
+            <a class="btn" id="coaBtn" href="#" title="Available after QA approval">Open CoA</a>
+          </div>
+        </div>
+        <div class="bd">
+          <div class="small" id="meta"></div>
+          <hr/>
+          <label class="label">QA Comments / Justification</label>
+          <textarea id="comments" placeholder="QA rationale (required for approve and reject)"></textarea>
+          <div class="row" style="margin-top:12px">
+            <button class="btn primary" id="approveBtn">Approve (e-sign)</button>
+            <button class="btn danger" id="rejectBtn">Reject (e-sign)</button>
+            <button class="btn" id="closeBtn" disabled>Close (e-sign)</button>
+          </div>
+          <div class="small" style="margin-top:10px">QA decision requires e-signature. Closing allowed only after QA approval.</div>
+        </div>
+      </div>
+      <div class="card" style="grid-column:span 4;">
+        <div class="hd"><h3>Review summary</h3></div>
+        <div class="bd small" id="summary"></div>
+      </div>
+    </div>
+  </div>
+
+  <script src="js/lims-core.js"></script>
+  <script src="js/ui.js"></script>
+  <script src="js/app-shell.js"></script>
+</body>
+</html>
+
+<script>
+(function(){
+  LIMS.roleGuard(['qa']);
+  const id = new URLSearchParams(location.search).get('id');
+  if(!id){ location.href='workqueue.html'; return; }
+  const s = LIMS.getSample(id);
+  if(!s){ UI.toast('Sample not found'); location.href='workqueue.html'; return; }
+
+  UI.qs('#hdr').textContent = 'QA Approval • ' + s.id;
+  UI.qs('#back').href = 'sample-detail.html?id=' + encodeURIComponent(s.id);
+  UI.qs('#coaBtn').href = 'coa.html?id=' + encodeURIComponent(s.id);
+
+  function render(){
+    const s2 = LIMS.getSample(id);
+    UI.qs('#meta').innerHTML = `Product: <b>${UI.escapeHtml(s2.productName)}</b> • Batch: <b>${UI.escapeHtml(s2.batchNo)}</b> • Assigned: <b>${UI.escapeHtml(s2.assignedToName)}</b> • Status: ${UI.badgeForStatus(s2.status)}`;
+
+    UI.qs('#summary').innerHTML = `
+      <div>Reviewer: <b>${UI.escapeHtml(s2.review.reviewerName || '—')}</b></div>
+      <div>Decision: <b>${UI.escapeHtml(s2.review.decision || '—')}</b></div>
+      <div>Comments:</div>
+      <div class="small">${UI.escapeHtml(s2.review.comments||'—')}</div>
+      <hr/>
+      <div>Tests: <b>${s2.tests.length}</b></div>
+      <div>Submitted: <b>${UI.fmt(s2.workflow.resultsSubmittedAt)}</b></div>
+    `;
+
+    UI.qs('#closeBtn').disabled = !(s2.status==='QA_APPROVED');
+    const coa = UI.qs('#coaBtn');
+    if(!(['QA_APPROVED','CLOSED'].includes(s2.status))){
+      coa.style.pointerEvents='none'; coa.style.opacity='.45';
+    }else{
+      coa.style.pointerEvents='auto'; coa.style.opacity='1';
+    }
+  }
+  render();
+
+  UI.qs('#approveBtn').addEventListener('click', async ()=>{
+    const s2 = LIMS.getSample(id);
+    if(s2.status!=='IN_REVIEW'){ UI.toast('Not in QA stage'); return; }
+    const comments = UI.qs('#comments').value.trim();
+    if(!comments){ UI.toast('QA justification is required'); return; }
+    await UI.esign({
+      title:'E-Sign: QA approval',
+      actionLabel:'Approve',
+      reasonLabel:'Approval justification (ALCOA+)',
+      note:'QA approval is a critical action and will be logged in audit trail.',
+      onConfirm: async (es)=>{
+        LIMS.qaDecision(id, 'APPROVE', comments, es);
+        UI.toast('QA Approved');
+        render();
+      }
+    });
+  });
+
+  UI.qs('#rejectBtn').addEventListener('click', async ()=>{
+    const s2 = LIMS.getSample(id);
+    if(s2.status!=='IN_REVIEW'){ UI.toast('Not in QA stage'); return; }
+    const comments = UI.qs('#comments').value.trim();
+    if(!comments){ UI.toast('Comments required for reject'); return; }
+    await UI.esign({
+      title:'E-Sign: QA rejection',
+      actionLabel:'Reject',
+      reasonLabel:'Rejection justification (ALCOA+)',
+      note:'Reject sends sample back to analyst (status REJECTED).',
+      onConfirm: async (es)=>{
+        LIMS.qaDecision(id, 'REJECT', comments, es);
+        UI.toast('QA Rejected → Analyst');
+        location.href='sample-detail.html?id='+encodeURIComponent(id);
+      }
+    });
+  });
+
+  UI.qs('#closeBtn').addEventListener('click', async ()=>{
+    const s2 = LIMS.getSample(id);
+    if(!s2 || s2.status!=='QA_APPROVED'){ UI.toast('Close not allowed'); return; }
+    await UI.esign({
+      title:'E-Sign: Close sample',
+      actionLabel:'Close',
+      reasonLabel:'Closing justification',
+      note:'Closing finalizes the record (training concept).',
+      onConfirm: async (es)=>{
+        LIMS.closeSample(id, es);
+        UI.toast('Closed');
+        location.href='sample-detail.html?id='+encodeURIComponent(id);
+      }
+    });
+  });
+})();
+</script>
+</body></html>

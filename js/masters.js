@@ -1,0 +1,1 @@
+window.Masters={ get:()=>LIMS.getMasters(), add:(k,r)=>LIMS.mastersAdd(k,r), update:(k,id,p)=>LIMS.mastersUpdate(k,id,p), del:(k,id)=>LIMS.mastersDelete(k,id), specAdd:(r)=>LIMS.specAdd(r), specUpdate:(id,p)=>LIMS.specUpdate(id,p), specDel:(id)=>LIMS.specDelete(id)};

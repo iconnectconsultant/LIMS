@@ -1,0 +1,1 @@
+window.Workflow={ WF:LIMS.WF, start:(id,es)=>LIMS.startAnalysis(id,es), submit:(id,es)=>LIMS.submitResults(id,es), review:(id,d,c,es)=>LIMS.reviewerDecision(id,d,c,es), qa:(id,d,c,es)=>LIMS.qaDecision(id,d,c,es), close:(id,es)=>LIMS.closeSample(id,es), coa:(id)=>LIMS.generateCoA(id)};

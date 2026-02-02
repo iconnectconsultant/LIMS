@@ -1,0 +1,152 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8"/>
+  <meta name="viewport" content="width=device-width, initial-scale=1"/>
+  <link rel="stylesheet" href="css/app.css"/>
+  <link rel="stylesheet" href="css/themes.css"/>
+<title>Reports – I Connect Pharma LIMS</title>
+</head>
+<body>
+
+  <div class="container">
+    <div class="grid">
+      <div class="card" style="grid-column:span 12;">
+        <div class="hd">
+          <h3>Reports</h3>
+          <div class="row">
+            <button class="btn" id="csvBtn">Export CSV (current view)</button>
+          </div>
+        </div>
+        <div class="bd">
+          <div class="row" style="justify-content:space-between">
+            <div style="flex:1; min-width:240px">
+              <label class="label">Search</label>
+              <input class="input" id="q" placeholder="Sample ID / Batch / Product / Analyst"/>
+            </div>
+            <div style="min-width:240px">
+              <label class="label">Status</label>
+              <select id="status">
+                <option value="">All</option>
+                <option value="ASSIGNED">Assigned</option>
+                <option value="IN_ANALYSIS">In Analysis</option>
+                <option value="RESULTS_SUBMITTED">Submitted</option>
+                <option value="IN_REVIEW">In Review</option>
+                <option value="QA_APPROVED">QA Approved</option>
+                <option value="REJECTED">Rejected</option>
+                <option value="CLOSED">Closed</option>
+              </select>
+            </div>
+            <div style="min-width:220px">
+              <label class="label">Date range (Created)</label>
+              <div class="row" style="gap:8px">
+                <input class="input" id="from" type="date"/>
+                <input class="input" id="to" type="date"/>
+              </div>
+            </div>
+          </div>
+          <hr/>
+          <div class="table-wrap">
+            <table class="table">
+              <thead><tr>
+                <th>Sample</th><th>Product</th><th>Batch</th><th>Assigned</th><th>Status</th>
+                <th>Created</th><th>Submitted</th><th>Reviewed</th><th>QA</th><th>Closed</th><th></th>
+              </tr></thead>
+              <tbody id="rows"></tbody>
+            </table>
+          </div>
+          <div class="hint">This report view is designed for training: use it as “report requirement” in URS and validate during OQ.</div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script src="js/lims-core.js"></script>
+  <script src="js/ui.js"></script>
+  <script src="js/app-shell.js"></script>
+</body>
+</html>
+
+<script>
+(function(){
+  const user = LIMS.requireAuth();
+  if(!(['admin','qa','reviewer'].includes(user.role))){
+    UI.toast('Reports limited to Admin/QA/Reviewer');
+    location.href='dashboard.html';
+    return;
+  }
+  const q = UI.qs('#q');
+  const st = UI.qs('#status');
+  const from = UI.qs('#from');
+  const to = UI.qs('#to');
+  [q,st,from,to].forEach(el=> el.addEventListener('input', render));
+  st.addEventListener('change', render);
+
+  function inRange(dateIso, fromVal, toVal){
+    if(!fromVal && !toVal) return true;
+    const d = new Date(dateIso);
+    if(fromVal){
+      const f = new Date(fromVal+'T00:00:00');
+      if(d < f) return false;
+    }
+    if(toVal){
+      const t = new Date(toVal+'T23:59:59');
+      if(d > t) return false;
+    }
+    return true;
+  }
+
+  function viewData(){
+    const data = LIMS.getData();
+    let list = data.samples.slice();
+    const term = q.value.trim().toLowerCase();
+    const status = st.value;
+    if(status) list = list.filter(x=>x.status===status);
+    if(term){
+      list = list.filter(x=> `${x.id} ${x.batchNo} ${x.productName} ${x.assignedToName}`.toLowerCase().includes(term));
+    }
+    list = list.filter(x=> inRange(x.createdAt, from.value, to.value));
+    return list;
+  }
+
+  function render(){
+    const list = viewData();
+    UI.qs('#rows').innerHTML = list.map(s=>`
+      <tr>
+        <td><b>${UI.escapeHtml(s.id)}</b></td>
+        <td>${UI.escapeHtml(s.productName)}</td>
+        <td>${UI.escapeHtml(s.batchNo)}</td>
+        <td>${UI.escapeHtml(s.assignedToName)}</td>
+        <td>${UI.badgeForStatus(s.status)}</td>
+        <td class="small">${UI.fmt(s.createdAt)}</td>
+        <td class="small">${UI.fmt(s.workflow.resultsSubmittedAt)}</td>
+        <td class="small">${UI.fmt(s.workflow.reviewedAt)}</td>
+        <td class="small">${UI.fmt(s.workflow.qaApprovedAt)}</td>
+        <td class="small">${UI.fmt(s.workflow.closedAt)}</td>
+        <td class="row">
+          <a class="btn" href="sample-detail.html?id=${encodeURIComponent(s.id)}">Open</a>
+          ${(['QA_APPROVED','CLOSED'].includes(s.status)) ? `<a class="btn" href="coa.html?id=${encodeURIComponent(s.id)}">CoA</a>` : ``}
+        </td>
+      </tr>
+    `).join('') || `<tr><td colspan="11" class="small">No records.</td></tr>`;
+  }
+  render();
+
+  UI.qs('#csvBtn').addEventListener('click', ()=>{
+    const list = viewData();
+    const header = ['Sample','Product','Batch','Assigned','Status','Created','Submitted','Reviewed','QA','Closed'];
+    const rows = list.map(s=>[
+      s.id, s.productName, s.batchNo, s.assignedToName, s.status,
+      s.createdAt, s.workflow.resultsSubmittedAt||'', s.workflow.reviewedAt||'', s.workflow.qaApprovedAt||'', s.workflow.closedAt||''
+    ]);
+    const csv = [header].concat(rows).map(r=> r.map(x=> `"${String(x??'').replace(/"/g,'""')}"`).join(',')).join('\n');
+    const blob = new Blob([csv], {type:'text/csv'});
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href=url; a.download='LIMS-report.csv';
+    document.body.appendChild(a); a.click();
+    setTimeout(()=>{ URL.revokeObjectURL(url); a.remove(); }, 250);
+  });
+})();
+</script>
+</body></html>

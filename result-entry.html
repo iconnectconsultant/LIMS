@@ -1,0 +1,134 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8"/>
+  <meta name="viewport" content="width=device-width, initial-scale=1"/>
+  <link rel="stylesheet" href="css/app.css"/>
+  <link rel="stylesheet" href="css/themes.css"/>
+<title>Result Entry – I Connect Pharma LIMS</title>
+</head>
+<body>
+
+  <div class="container">
+    <div class="grid">
+      <div class="card" style="grid-column:span 8;">
+        <div class="hd">
+          <h3 id="hdr">Result Entry</h3>
+          <div class="row">
+            <a class="btn" id="back" href="#">Back</a>
+            <button class="btn" id="fetchBtn" title="Simulated instrument integration">Fetch from Instrument</button>
+          </div>
+        </div>
+        <div class="bd">
+          <div class="small" id="meta"></div>
+          <hr/>
+          <div class="table-wrap">
+            <table class="table">
+              <thead><tr><th>Test</th><th>Instrument</th><th>Result</th><th>Unit</th></tr></thead>
+              <tbody id="rows"></tbody>
+            </table>
+          </div>
+          <hr/>
+          <label class="label">Reason for change (ALCOA+)</label>
+          <input class="input" id="reason" placeholder="e.g., initial entry / correction with justification"/>
+          <div class="row" style="margin-top:12px">
+            <button class="btn primary" id="saveBtn">Save Draft</button>
+            <a class="btn" id="backDetail" href="#">Back to Sample</a>
+          </div>
+        </div>
+      </div>
+      <div class="card" style="grid-column:span 4;">
+        <div class="hd"><h3>Controls</h3></div>
+        <div class="bd small">
+          <ul>
+            <li>Only the <b>assigned analyst</b> can edit results.</li>
+            <li>Editable only in <b>In Analysis</b> or after <b>Rejected</b>.</li>
+            <li>"Fetch" simulates instrument integration (training dummy values).</li>
+            <li>Reason for change is mandatory (ALCOA+).</li>
+          </ul>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script src="js/lims-core.js"></script>
+  <script src="js/ui.js"></script>
+  <script src="js/app-shell.js"></script>
+</body>
+</html>
+
+<script>
+(function(){
+  const user = LIMS.requireAuth();
+  const id = new URLSearchParams(location.search).get('id');
+  if(!id){ location.href='samples.html'; return; }
+  const s = LIMS.getSample(id);
+  if(!s){ UI.toast('Sample not found'); location.href='samples.html'; return; }
+
+  UI.qs('#hdr').textContent = 'Result Entry • ' + s.id;
+  UI.qs('#meta').innerHTML = `Product: <b>${UI.escapeHtml(s.productName)}</b> • Batch: <b>${UI.escapeHtml(s.batchNo)}</b> • Assigned: <b>${UI.escapeHtml(s.assignedToName)}</b> • Status: ${UI.badgeForStatus(s.status)}`;
+  UI.qs('#back').href = 'sample-detail.html?id=' + encodeURIComponent(s.id);
+  UI.qs('#backDetail').href = 'sample-detail.html?id=' + encodeURIComponent(s.id);
+
+  const canEdit = (user.role==='analyst' && s.assignedTo===user.id && ['IN_ANALYSIS','REJECTED'].includes(s.status));
+  if(!canEdit){
+    UI.toast('Read-only: you cannot edit results for this sample');
+  }
+
+  const masters = LIMS.getMasters();
+  const instruments = masters.instruments;
+
+  function renderTable(sample){
+    const rows = sample.tests.map(t=>{
+      const tname = masters.tests.find(x=>x.id===t.testId)?.name || t.testId;
+      const opts = ['<option value="">Select…</option>'].concat(instruments.map(i=>`<option value="${i.id}" ${t.instrumentId===i.id?'selected':''}>${i.id} • ${UI.escapeHtml(i.name)}</option>`)).join('');
+      const dis = canEdit ? '' : 'disabled';
+      return `<tr>
+        <td><b>${UI.escapeHtml(tname)}</b><div class="small">${UI.escapeHtml(t.testId)}</div></td>
+        <td><select data-kind="inst" data-test="${UI.escapeHtml(t.testId)}" ${dis}>${opts}</select></td>
+        <td><input class="input" data-kind="res" data-test="${UI.escapeHtml(t.testId)}" value="${UI.escapeHtml(t.result||'')}" ${dis} placeholder="Enter result"/></td>
+        <td class="small">${UI.escapeHtml(t.unit)}</td>
+      </tr>`;
+    }).join('');
+    UI.qs('#rows').innerHTML = rows;
+  }
+
+  renderTable(s);
+
+  UI.qs('#fetchBtn').addEventListener('click', ()=>{
+    if(!canEdit){ UI.toast('Not allowed'); return; }
+    const s2 = LIMS.getSample(id);
+    const patch = s2.tests.map(t=>{
+      const val = t.result ? t.result : (Math.random()*20 + 90).toFixed(2); // 90-110
+      const inst = t.instrumentId ? t.instrumentId : (instruments[0]?.id || null);
+      return {testId:t.testId, result: val, instrumentId: inst};
+    });
+    try{
+      const reason = UI.qs('#reason').value.trim() || 'Instrument fetch (simulated)';
+      LIMS.saveResultsDraft(id, patch, reason);
+      UI.toast('Instrument data fetched (simulated)');
+      renderTable(LIMS.getSample(id));
+    }catch(e){ UI.toast(e.message); }
+  });
+
+  UI.qs('#saveBtn').addEventListener('click', ()=>{
+    if(!canEdit){ UI.toast('Not allowed'); return; }
+    const patch = [];
+    UI.qsa('[data-kind="res"]').forEach(inp=>{
+      patch.push({testId: inp.getAttribute('data-test'), result: inp.value.trim()});
+    });
+    UI.qsa('[data-kind="inst"]').forEach(sel=>{
+      const tid = sel.getAttribute('data-test');
+      const p = patch.find(x=>x.testId===tid);
+      if(p) p.instrumentId = sel.value || null;
+    });
+    const reason = UI.qs('#reason').value.trim();
+    if(!reason) { UI.toast('Reason for change required'); return; }
+    try{
+      LIMS.saveResultsDraft(id, patch, reason);
+      UI.toast('Draft saved');
+    }catch(e){ UI.toast(e.message); }
+  });
+})();
+</script>
+</body></html>

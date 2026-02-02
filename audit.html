@@ -1,0 +1,104 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8"/>
+  <meta name="viewport" content="width=device-width, initial-scale=1"/>
+  <link rel="stylesheet" href="css/app.css"/>
+  <link rel="stylesheet" href="css/themes.css"/>
+<title>Audit Trail – I Connect Pharma LIMS</title>
+</head>
+<body>
+
+  <div class="container">
+    <div class="card">
+      <div class="hd">
+        <h3>Audit Trail</h3>
+        <div class="row">
+          <a class="btn" href="dashboard.html">Dashboard</a>
+          <a class="btn" href="reports.html">Reports</a>
+        </div>
+      </div>
+      <div class="bd">
+        <div class="row" style="justify-content:space-between">
+          <div style="flex:1; min-width:240px">
+            <label class="label">Filter by Sample ID (optional)</label>
+            <input class="input" id="sampleFilter" placeholder="e.g., SMP-2026-1001"/>
+          </div>
+          <div style="min-width:220px">
+            <label class="label">Action contains</label>
+            <input class="input" id="actionFilter" placeholder="e.g., RESULTS_SUBMITTED"/>
+          </div>
+          <div style="min-width:200px">
+            <label class="label">Show last</label>
+            <select id="limit">
+              <option value="30">30</option>
+              <option value="75">75</option>
+              <option value="150">150</option>
+            </select>
+          </div>
+        </div>
+        <hr/>
+        <div class="table-wrap">
+          <table class="table">
+            <thead><tr><th>Time</th><th>Actor</th><th>Action</th><th>Object</th><th>Details</th><th>Old → New</th></tr></thead>
+            <tbody id="rows"></tbody>
+          </table>
+        </div>
+      </div>
+      <div class="footer">
+        <span>Audit trail supports Part 11 concepts (who/what/when, and change evidence).</span>
+        <span>Training mode: stored locally.</span>
+      </div>
+    </div>
+  </div>
+
+  <script src="js/lims-core.js"></script>
+  <script src="js/ui.js"></script>
+  <script src="js/app-shell.js"></script>
+</body>
+</html>
+
+<script>
+(function(){
+  const user = LIMS.requireAuth();
+  // Allow admin + qa; for training, other roles can still open read-only via link
+  const params = new URLSearchParams(location.search);
+  const pre = params.get('sample') || '';
+  UI.qs('#sampleFilter').value = pre;
+
+  UI.qs('#sampleFilter').addEventListener('input', render);
+  UI.qs('#actionFilter').addEventListener('input', render);
+  UI.qs('#limit').addEventListener('change', render);
+
+  function compact(obj){
+    if(!obj) return '—';
+    let s = JSON.stringify(obj);
+    if(s.length>180) s = s.slice(0,180)+'…';
+    return s;
+  }
+
+  function render(){
+    const data = LIMS.getData();
+    const sample = UI.qs('#sampleFilter').value.trim();
+    const act = UI.qs('#actionFilter').value.trim().toLowerCase();
+    const lim = parseInt(UI.qs('#limit').value,10);
+    let rows = data.audit.slice(0, lim);
+
+    if(sample) rows = rows.filter(a=>String(a.objectId)===sample || (a.details && a.details.sampleId===sample));
+    if(act) rows = rows.filter(a=>String(a.action||'').toLowerCase().includes(act));
+
+    UI.qs('#rows').innerHTML = rows.map(a=>{
+      return `<tr>
+        <td>${UI.fmt(a.ts)}</td>
+        <td>${UI.escapeHtml(a.actorName)}</td>
+        <td><b>${UI.escapeHtml(a.action)}</b></td>
+        <td>${UI.escapeHtml(a.objectType)} • ${UI.escapeHtml(a.objectId)}</td>
+        <td class="small">${UI.escapeHtml(compact(a.details||{}))}</td>
+        <td class="small">${UI.escapeHtml(compact(a.before))} <span class="kbd">→</span> ${UI.escapeHtml(compact(a.after))}</td>
+      </tr>`;
+    }).join('') || `<tr><td colspan="6" class="small">No audit records found.</td></tr>`;
+  }
+  render();
+})();
+</script>
+</body></html>

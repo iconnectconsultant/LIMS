@@ -1,0 +1,1 @@
+window.Auth={ login:(u,p)=>LIMS.login(u,p), logout:()=>LIMS.logout(), me:()=>LIMS.getSessionUser() };

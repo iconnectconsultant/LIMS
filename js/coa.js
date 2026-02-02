@@ -1,0 +1,1 @@
+window.COA={ generate:(id)=>LIMS.generateCoA(id) };

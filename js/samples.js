@@ -1,0 +1,1 @@
+window.Samples={ list:()=>LIMS.getData().samples, get:(id)=>LIMS.getSample(id), create:(p)=>LIMS.createSample(p), assign:(id,a,es)=>LIMS.assignSample(id,a,es) };

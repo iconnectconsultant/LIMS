@@ -1,0 +1,104 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8"/>
+  <meta name="viewport" content="width=device-width, initial-scale=1"/>
+  <link rel="stylesheet" href="css/app.css"/>
+  <link rel="stylesheet" href="css/themes.css"/>
+<title>I Connect Pharma LIMS – Login</title>
+</head>
+<body>
+
+  <div class="container">
+    <div class="grid">
+      <div class="card" style="grid-column: span 6;">
+        <div class="hd">
+          <h3>Sign in</h3>
+          <span class="badge info">Enterprise Training Mode</span>
+        </div>
+        <div class="bd">
+          <p class="small">
+            This simulator demonstrates core LIMS workflows with <b>RBAC</b>, <b>audit trail</b>, and <b>e-signature</b> concepts (21 CFR Part 11 / EU Annex 11).
+          </p>
+
+          <div class="form" style="margin-top:10px">
+            <div class="field full">
+              <label class="label">Username</label>
+              <input class="input" id="username" placeholder="admin / ankit / sneha / rohit / pooja / rahul / reviewer / qa" autocomplete="username"/>
+            </div>
+            <div class="field full">
+              <label class="label">Password</label>
+              <input class="input" id="password" type="password" placeholder="admin123 / analyst123 / review123 / qa123" autocomplete="current-password"/>
+            </div>
+            <div class="field full">
+              <button class="btn primary" id="loginBtn" style="width:100%">Login</button>
+            </div>
+          </div>
+
+          <hr/>
+          <div class="small">
+            <b>Demo Credentials</b><br/>
+            Admin: <code>admin / admin123</code><br/>
+            Analysts: <code>ankit|sneha|rohit|pooja|rahul / analyst123</code><br/>
+            Reviewer: <code>reviewer / review123</code><br/>
+            QA: <code>qa / qa123</code>
+          </div>
+        </div>
+      </div>
+
+      <div class="card" style="grid-column: span 6;">
+        <div class="hd">
+          <h3>Student practical workflow</h3>
+        </div>
+        <div class="bd">
+          <div class="row">
+            <span class="badge ok">RBAC</span>
+            <span class="badge ok">Audit Trail</span>
+            <span class="badge ok">E-Sign</span>
+            <span class="badge ok">ALCOA+</span>
+            <span class="badge ok">CoA</span>
+          </div>
+          <p class="small" style="margin-top:12px">
+            Lifecycle: <b>Assigned → In Analysis → Submitted → Review → QA Approval → CoA → Closed</b>.
+          </p>
+
+          <div class="card" style="margin-top:12px">
+            <div class="bd small">
+              <b>CSV mini-challenge:</b> Ask students to write URS for “e-sign required for transitions”, map to test scripts, then validate audit trail entries for every state change.
+            </div>
+          </div>
+
+          <div class="footer">
+            <span>© I Connect Consultants</span>
+            <span>Training build • Local storage</span>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script src="js/lims-core.js"></script>
+  <script src="js/ui.js"></script>
+  <script src="js/app-shell.js"></script>
+</body>
+</html>
+
+<script>
+(function(){
+  const btn = UI.qs('#loginBtn');
+  btn.addEventListener('click', ()=>{
+    try{
+      const u = UI.qs('#username').value.trim();
+      const p = UI.qs('#password').value;
+      LIMS.login(u,p);
+      location.href='dashboard.html';
+    }catch(e){
+      UI.toast(e.message || 'Login failed');
+    }
+  });
+  if(LIMS.getSessionUser()){
+    location.href='dashboard.html';
+  }
+})();
+</script>
+</body></html>

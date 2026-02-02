@@ -1,0 +1,121 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8"/>
+  <meta name="viewport" content="width=device-width, initial-scale=1"/>
+  <link rel="stylesheet" href="css/app.css"/>
+  <link rel="stylesheet" href="css/themes.css"/>
+<title>Review – I Connect Pharma LIMS</title>
+</head>
+<body>
+
+  <div class="container">
+    <div class="grid">
+      <div class="card" style="grid-column:span 8;">
+        <div class="hd">
+          <h3 id="hdr">Review</h3>
+          <div class="row">
+            <a class="btn" id="back" href="#">Back</a>
+          </div>
+        </div>
+        <div class="bd">
+          <div class="small" id="meta"></div>
+          <hr/>
+          <div class="table-wrap">
+            <table class="table">
+              <thead><tr><th>Test</th><th>Spec</th><th>Instrument</th><th>Result</th><th>Unit</th></tr></thead>
+              <tbody id="rows"></tbody>
+            </table>
+          </div>
+          <hr/>
+          <label class="label">Reviewer Comments</label>
+          <textarea id="comments" placeholder="Write review comments / rationale (required for reject)"></textarea>
+          <div class="row" style="margin-top:12px">
+            <button class="btn primary" id="approveBtn">Approve → QA (e-sign)</button>
+            <button class="btn danger" id="rejectBtn">Reject → Analyst (e-sign)</button>
+          </div>
+          <div class="small" style="margin-top:10px">Decision requires e-signature (training concept).</div>
+        </div>
+      </div>
+      <div class="card" style="grid-column:span 4;">
+        <div class="hd"><h3>Review checklist</h3></div>
+        <div class="bd small">
+          <ul>
+            <li>Confirm all results are entered.</li>
+            <li>Confirm instrument is recorded.</li>
+            <li>Confirm specs appear for product tests.</li>
+            <li>Reject requires comments.</li>
+          </ul>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script src="js/lims-core.js"></script>
+  <script src="js/ui.js"></script>
+  <script src="js/app-shell.js"></script>
+</body>
+</html>
+
+<script>
+(function(){
+  LIMS.roleGuard(['reviewer']);
+  const id = new URLSearchParams(location.search).get('id');
+  if(!id){ location.href='workqueue.html'; return; }
+  const s = LIMS.getSample(id);
+  if(!s){ UI.toast('Sample not found'); location.href='workqueue.html'; return; }
+  if(s.status!=='RESULTS_SUBMITTED'){ UI.toast('Not in review stage'); location.href='sample-detail.html?id='+encodeURIComponent(id); return; }
+
+  UI.qs('#hdr').textContent = 'Review • ' + s.id;
+  UI.qs('#back').href = 'sample-detail.html?id=' + encodeURIComponent(s.id);
+  UI.qs('#meta').innerHTML = `Product: <b>${UI.escapeHtml(s.productName)}</b> • Batch: <b>${UI.escapeHtml(s.batchNo)}</b> • Assigned: <b>${UI.escapeHtml(s.assignedToName)}</b> • Status: ${UI.badgeForStatus(s.status)}`;
+
+  const masters = LIMS.getMasters();
+  function specFor(productId, testId){
+    const sp = masters.specs.find(x=>x.productId===productId && x.testId===testId);
+    return sp ? sp.limits : '—';
+  }
+  UI.qs('#rows').innerHTML = s.tests.map(t=>{
+    const tname = masters.tests.find(x=>x.id===t.testId)?.name || t.testId;
+    return `<tr>
+      <td><b>${UI.escapeHtml(tname)}</b><div class="small">${UI.escapeHtml(t.testId)}</div></td>
+      <td class="small">${UI.escapeHtml(specFor(s.productId, t.testId))}</td>
+      <td>${UI.escapeHtml(t.instrumentId||'—')}</td>
+      <td><b>${UI.escapeHtml(t.result)}</b></td>
+      <td class="small">${UI.escapeHtml(t.unit)}</td>
+    </tr>`;
+  }).join('');
+
+  UI.qs('#approveBtn').addEventListener('click', async ()=>{
+    const comments = UI.qs('#comments').value.trim();
+    await UI.esign({
+      title:'E-Sign: Reviewer approval',
+      actionLabel:'Approve',
+      reasonLabel:'Approval justification',
+      note:'Approving moves sample to QA stage and logs audit trail.',
+      onConfirm: async (es)=>{
+        LIMS.reviewerDecision(id, 'APPROVE', comments, es);
+        UI.toast('Approved. Sent to QA.');
+        location.href='sample-detail.html?id='+encodeURIComponent(id);
+      }
+    });
+  });
+
+  UI.qs('#rejectBtn').addEventListener('click', async ()=>{
+    const comments = UI.qs('#comments').value.trim();
+    if(!comments){ UI.toast('Comments required for reject'); return; }
+    await UI.esign({
+      title:'E-Sign: Reviewer rejection',
+      actionLabel:'Reject',
+      reasonLabel:'Rejection justification',
+      note:'Rejecting returns sample to analyst (status REJECTED).',
+      onConfirm: async (es)=>{
+        LIMS.reviewerDecision(id, 'REJECT', comments, es);
+        UI.toast('Rejected. Returned to analyst.');
+        location.href='sample-detail.html?id='+encodeURIComponent(id);
+      }
+    });
+  });
+})();
+</script>
+</body></html>

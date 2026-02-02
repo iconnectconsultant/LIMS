@@ -1,0 +1,80 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8"/>
+  <meta name="viewport" content="width=device-width, initial-scale=1"/>
+  <link rel="stylesheet" href="css/app.css"/>
+  <link rel="stylesheet" href="css/themes.css"/>
+<title>Work Queue – I Connect Pharma LIMS</title>
+</head>
+<body>
+
+  <div class="container">
+    <div class="card">
+      <div class="hd">
+        <h3 id="hdr">Work Queue</h3>
+        <div class="row">
+          <a class="btn" href="samples.html">All Samples</a>
+        </div>
+      </div>
+      <div class="bd">
+        <div class="small" id="desc"></div>
+        <hr/>
+        <div class="table-wrap">
+          <table class="table">
+            <thead><tr><th>Sample</th><th>Product</th><th>Assigned</th><th>Status</th><th></th></tr></thead>
+            <tbody id="rows"></tbody>
+          </table>
+        </div>
+      </div>
+      <div class="footer">
+        <span>Shows items relevant to your role.</span>
+        <span>Tip: Validate RBAC by switching users.</span>
+      </div>
+    </div>
+  </div>
+
+  <script src="js/lims-core.js"></script>
+  <script src="js/ui.js"></script>
+  <script src="js/app-shell.js"></script>
+</body>
+</html>
+
+<script>
+(function(){
+  const user = LIMS.requireAuth();
+  const data = LIMS.getData();
+  const samples = data.samples;
+
+  let list = [];
+  let desc = '';
+  if(user.role==='analyst'){
+    desc = 'Samples assigned to you (ASSIGNED / IN_ANALYSIS / REJECTED).';
+    list = samples.filter(s=>s.assignedTo===user.id && ['ASSIGNED','IN_ANALYSIS','REJECTED'].includes(s.status));
+  }else if(user.role==='reviewer'){
+    desc = 'Samples waiting for reviewer decision (RESULTS_SUBMITTED).';
+    list = samples.filter(s=>s.status==='RESULTS_SUBMITTED');
+  }else if(user.role==='qa'){
+    desc = 'Samples in QA stage (IN_REVIEW) and ready-to-close (QA_APPROVED).';
+    list = samples.filter(s=>['IN_REVIEW','QA_APPROVED'].includes(s.status));
+  }else{
+    desc = 'Admin overview of open samples.';
+    list = samples.filter(s=>s.status!=='CLOSED');
+  }
+  UI.qs('#desc').textContent = desc;
+
+  UI.qs('#rows').innerHTML = list.map(s=>{
+    let link = 'sample-detail.html?id=' + encodeURIComponent(s.id);
+    if(user.role==='reviewer' && s.status==='RESULTS_SUBMITTED') link = 'review.html?id=' + encodeURIComponent(s.id);
+    if(user.role==='qa' && s.status==='IN_REVIEW') link = 'qa-approval.html?id=' + encodeURIComponent(s.id);
+    return `<tr>
+      <td><b>${UI.escapeHtml(s.id)}</b><div class="small">${UI.escapeHtml(s.batchNo)}</div></td>
+      <td>${UI.escapeHtml(s.productName)}</td>
+      <td>${UI.escapeHtml(s.assignedToName)}</td>
+      <td>${UI.badgeForStatus(s.status)}</td>
+      <td><a class="btn primary" href="${link}">Open</a></td>
+    </tr>`;
+  }).join('') || `<tr><td colspan="5" class="small">No work items.</td></tr>`;
+})();
+</script>
+</body></html>

@@ -1,0 +1,155 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8"/>
+  <meta name="viewport" content="width=device-width, initial-scale=1"/>
+  <link rel="stylesheet" href="css/app.css"/>
+  <link rel="stylesheet" href="css/themes.css"/>
+<title>Dashboard – I Connect Pharma LIMS</title>
+</head>
+<body>
+
+  <div class="container">
+    <div class="grid">
+      <div class="card" style="grid-column:span 8;">
+        <div class="hd">
+          <h3>Overview</h3>
+          <div class="row">
+            <a class="btn" href="samples.html">Samples</a>
+            <a class="btn" href="workqueue.html">Work Queue</a>
+          </div>
+        </div>
+        <div class="bd">
+          <div class="grid" style="gap:12px">
+            <div class="card" style="grid-column:span 4;"><div class="bd kpi"><b id="k_total">—</b><span>Total Samples</span></div></div>
+            <div class="card" style="grid-column:span 4;"><div class="bd kpi"><b id="k_open">—</b><span>Open (Not Closed)</span></div></div>
+            <div class="card" style="grid-column:span 4;"><div class="bd kpi"><b id="k_my">—</b><span>My Work Items</span></div></div>
+          </div>
+          <hr/>
+          <div class="row">
+            <span class="badge warn">Assigned <span id="k_assigned"></span></span>
+            <span class="badge warn">In Analysis <span id="k_analysis"></span></span>
+            <span class="badge warn">Submitted <span id="k_submitted"></span></span>
+            <span class="badge info">In Review <span id="k_review"></span></span>
+            <span class="badge ok">QA Approved <span id="k_qa"></span></span>
+            <span class="badge ok">Closed <span id="k_closed"></span></span>
+            <span class="badge danger">Rejected <span id="k_rej"></span></span>
+          </div>
+
+          <div class="card" style="margin-top:12px">
+            <div class="bd small">
+              <b>Training Notes:</b> Treat each KPI as a “report requirement”. Ask students to verify audit trail is generated for each transition and that unauthorized roles cannot perform restricted actions.
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div class="card" style="grid-column:span 4;">
+        <div class="hd"><h3>Quick actions</h3></div>
+        <div class="bd" id="quickActions"><div class="small">Actions appear based on your role.</div></div>
+      </div>
+
+      <div class="card" style="grid-column:span 12;">
+        <div class="hd">
+          <h3>Recent audit entries</h3>
+          <a class="btn" href="audit.html">View audit</a>
+        </div>
+        <div class="bd">
+          <div class="table-wrap">
+            <table class="table">
+              <thead><tr><th>Time</th><th>Actor</th><th>Action</th><th>Object</th><th>Details</th></tr></thead>
+              <tbody id="auditRows"></tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script src="js/lims-core.js"></script>
+  <script src="js/ui.js"></script>
+  <script src="js/app-shell.js"></script>
+</body>
+</html>
+
+<script>
+(function(){
+  const user = LIMS.requireAuth();
+  const data = LIMS.getData();
+  const samples = data.samples;
+
+  const kpis = LIMS.computeKPIs();
+  UI.qs('#k_total').textContent = kpis.TOTAL;
+  UI.qs('#k_open').textContent = kpis.TOTAL - kpis.CLOSED;
+
+  UI.qs('#k_assigned').textContent = kpis.ASSIGNED;
+  UI.qs('#k_analysis').textContent = kpis.IN_ANALYSIS;
+  UI.qs('#k_submitted').textContent = kpis.RESULTS_SUBMITTED;
+  UI.qs('#k_review').textContent = kpis.IN_REVIEW;
+  UI.qs('#k_qa').textContent = kpis.QA_APPROVED;
+  UI.qs('#k_closed').textContent = kpis.CLOSED;
+  UI.qs('#k_rej').textContent = kpis.REJECTED;
+
+  let myCount=0;
+  if(user.role==='analyst'){
+    myCount = samples.filter(s=>s.assignedTo===user.id && ['ASSIGNED','IN_ANALYSIS','REJECTED'].includes(s.status)).length;
+  }else if(user.role==='reviewer'){
+    myCount = samples.filter(s=>s.status==='RESULTS_SUBMITTED').length;
+  }else if(user.role==='qa'){
+    myCount = samples.filter(s=>['IN_REVIEW','QA_APPROVED'].includes(s.status)).length;
+  }else{
+    myCount = samples.filter(s=>s.status!=='CLOSED').length;
+  }
+  UI.qs('#k_my').textContent = myCount;
+
+  const qa = UI.qs('#quickActions');
+  if(user.role==='admin'){
+    qa.innerHTML = `
+      <div class="row">
+        <a class="btn primary" href="sample-create.html">Create & Assign</a>
+        <a class="btn" href="masters.html">Masters</a>
+        <a class="btn" href="data.html">Backup</a>
+      </div>
+      <p class="small" style="margin-top:10px">Tip: Create samples, assign analysts, and validate RBAC + audit trail.</p>
+    `;
+  }else if(user.role==='analyst'){
+    qa.innerHTML = `
+      <div class="row">
+        <a class="btn primary" href="workqueue.html">My Work Queue</a>
+        <a class="btn" href="samples.html">All Samples</a>
+      </div>
+      <p class="small" style="margin-top:10px">Tip: Start analysis → enter results → submit with e-sign.</p>
+    `;
+  }else if(user.role==='reviewer'){
+    qa.innerHTML = `
+      <div class="row">
+        <a class="btn primary" href="workqueue.html">Review Queue</a>
+        <a class="btn" href="reports.html">Reports</a>
+      </div>
+      <p class="small" style="margin-top:10px">Tip: Approve sends to QA; reject returns to analyst. Both require e-sign.</p>
+    `;
+  }else if(user.role==='qa'){
+    qa.innerHTML = `
+      <div class="row">
+        <a class="btn primary" href="workqueue.html">QA Queue</a>
+        <a class="btn" href="audit.html">Audit Trail</a>
+        <a class="btn" href="reports.html">Reports</a>
+      </div>
+      <p class="small" style="margin-top:10px">Tip: QA approval requires justification + e-sign. Generate CoA after approval.</p>
+    `;
+  }
+
+  const rows = data.audit.slice(0,10).map(a=>{
+    const d = JSON.stringify(a.details || {}).slice(0,140);
+    return `<tr>
+      <td>${UI.fmt(a.ts)}</td>
+      <td>${UI.escapeHtml(a.actorName)}</td>
+      <td><b>${UI.escapeHtml(a.action)}</b></td>
+      <td>${UI.escapeHtml(a.objectType)} • ${UI.escapeHtml(a.objectId)}</td>
+      <td class="small">${UI.escapeHtml(d)}</td>
+    </tr>`;
+  }).join('');
+  UI.qs('#auditRows').innerHTML = rows || `<tr><td colspan="5" class="small">No audit records.</td></tr>`;
+})();
+</script>
+</body></html>

@@ -1,0 +1,315 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8"/>
+  <meta name="viewport" content="width=device-width, initial-scale=1"/>
+  <link rel="stylesheet" href="css/app.css"/>
+  <link rel="stylesheet" href="css/themes.css"/>
+<title>Masters – I Connect Pharma LIMS</title>
+</head>
+<body>
+
+  <div class="container">
+    <div class="grid">
+      <div class="card" style="grid-column:span 12;">
+        <div class="hd">
+          <h3>Masters</h3>
+          <div class="row">
+            <span class="badge info">Admin only</span>
+            <button class="btn" id="seedBtn" title="Create demo spec links if missing">Ensure Specs</button>
+          </div>
+        </div>
+        <div class="bd small">
+          Use masters to simulate GMP configuration: Products, Tests, Instruments, Users, and Specs (Product ↔ Test limits).
+        </div>
+      </div>
+
+      <div class="card" style="grid-column:span 6;">
+        <div class="hd">
+          <h3>Products</h3>
+          <button class="btn primary" id="addProd">Add</button>
+        </div>
+        <div class="bd">
+          <div class="table-wrap"><table class="table"><thead><tr><th>ID</th><th>Name</th><th>Market</th><th></th></tr></thead><tbody id="prod"></tbody></table></div>
+        </div>
+      </div>
+
+      <div class="card" style="grid-column:span 6;">
+        <div class="hd">
+          <h3>Instruments</h3>
+          <button class="btn primary" id="addInst">Add</button>
+        </div>
+        <div class="bd">
+          <div class="table-wrap"><table class="table"><thead><tr><th>ID</th><th>Name</th><th>Status</th><th></th></tr></thead><tbody id="inst"></tbody></table></div>
+        </div>
+      </div>
+
+      <div class="card" style="grid-column:span 12;">
+        <div class="hd">
+          <h3>Tests</h3>
+          <button class="btn primary" id="addTest">Add</button>
+        </div>
+        <div class="bd">
+          <div class="table-wrap"><table class="table"><thead><tr><th>ID</th><th>Name</th><th>Unit</th><th>Method</th><th>Spec Text</th><th></th></tr></thead><tbody id="tests"></tbody></table></div>
+        </div>
+      </div>
+
+      <div class="card" style="grid-column:span 12;">
+        <div class="hd">
+          <h3>Specs (Product ↔ Test limits)</h3>
+          <button class="btn primary" id="addSpec">Add</button>
+        </div>
+        <div class="bd">
+          <div class="table-wrap"><table class="table"><thead><tr><th>ID</th><th>Product</th><th>Test</th><th>Limits</th><th></th></tr></thead><tbody id="specs"></tbody></table></div>
+          <div class="hint">Specs drive which tests appear on a sample.</div>
+        </div>
+      </div>
+
+      <div class="card" style="grid-column:span 12;">
+        <div class="hd"><h3>Users</h3></div>
+        <div class="bd">
+          <div class="table-wrap"><table class="table"><thead><tr><th>Username</th><th>Role</th><th>Display Name</th></tr></thead><tbody id="users"></tbody></table></div>
+          <p class="small" style="margin-top:10px">Users are seeded for training. In real systems, this integrates with IAM/SSO. (CRUD not enabled in training to avoid breaking demo logins.)</p>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script src="js/lims-core.js"></script>
+  <script src="js/ui.js"></script>
+  <script src="js/app-shell.js"></script>
+</body>
+</html>
+
+<script>
+(function(){
+  LIMS.roleGuard(['admin']);
+
+  function render(){
+    const m = LIMS.getMasters();
+    UI.qs('#prod').innerHTML = m.products.map(p=>`
+      <tr>
+        <td><b>${UI.escapeHtml(p.id)}</b></td>
+        <td>${UI.escapeHtml(p.name)}</td>
+        <td class="small">${UI.escapeHtml(p.market||'')}</td>
+        <td class="row">
+          <button class="btn" data-edit="prod" data-id="${p.id}">Edit</button>
+          <button class="btn danger" data-del="prod" data-id="${p.id}">Delete</button>
+        </td>
+      </tr>`).join('') || `<tr><td colspan="4" class="small">No products.</td></tr>`;
+
+    UI.qs('#inst').innerHTML = m.instruments.map(i=>`
+      <tr>
+        <td><b>${UI.escapeHtml(i.id)}</b></td>
+        <td>${UI.escapeHtml(i.name)}</td>
+        <td>${UI.escapeHtml(i.status||'')}</td>
+        <td class="row">
+          <button class="btn" data-edit="inst" data-id="${i.id}">Edit</button>
+          <button class="btn danger" data-del="inst" data-id="${i.id}">Delete</button>
+        </td>
+      </tr>`).join('') || `<tr><td colspan="4" class="small">No instruments.</td></tr>`;
+
+    UI.qs('#tests').innerHTML = m.tests.map(t=>`
+      <tr>
+        <td><b>${UI.escapeHtml(t.id)}</b></td>
+        <td>${UI.escapeHtml(t.name)}</td>
+        <td>${UI.escapeHtml(t.unit||'')}</td>
+        <td>${UI.escapeHtml(t.method||'')}</td>
+        <td class="small">${UI.escapeHtml(t.specText||'')}</td>
+        <td class="row">
+          <button class="btn" data-edit="test" data-id="${t.id}">Edit</button>
+          <button class="btn danger" data-del="test" data-id="${t.id}">Delete</button>
+        </td>
+      </tr>`).join('') || `<tr><td colspan="6" class="small">No tests.</td></tr>`;
+
+    const prodName = (pid)=> m.products.find(p=>p.id===pid)?.name || pid;
+    const testName = (tid)=> m.tests.find(t=>t.id===tid)?.name || tid;
+
+    UI.qs('#specs').innerHTML = m.specs.map(s=>`
+      <tr>
+        <td><b>${UI.escapeHtml(s.id)}</b></td>
+        <td>${UI.escapeHtml(s.productId)} • <span class="small">${UI.escapeHtml(prodName(s.productId))}</span></td>
+        <td>${UI.escapeHtml(s.testId)} • <span class="small">${UI.escapeHtml(testName(s.testId))}</span></td>
+        <td class="small">${UI.escapeHtml(s.limits||'')}</td>
+        <td class="row">
+          <button class="btn" data-edit="spec" data-id="${s.id}">Edit</button>
+          <button class="btn danger" data-del="spec" data-id="${s.id}">Delete</button>
+        </td>
+      </tr>`).join('') || `<tr><td colspan="5" class="small">No specs.</td></tr>`;
+
+    const users = LIMS.getUsers();
+    UI.qs('#users').innerHTML = users.map(u=>`<tr><td><b>${UI.escapeHtml(u.username)}</b></td><td>${UI.escapeHtml(u.role)}</td><td>${UI.escapeHtml(u.displayName)}</td></tr>`).join('');
+  }
+
+  function modalProduct(mode, id){
+    const m = LIMS.getMasters();
+    const rec = id ? m.products.find(x=>x.id===id) : {id:'', name:'', market:''};
+    UI.openModal((mode==='add'?'Add':'Edit')+' Product', `
+      <div class="form">
+        <div class="field"><label class="label">ID</label><input class="input" id="p_id" value="${UI.escapeHtml(rec.id)}" ${mode==='edit'?'disabled':''}/></div>
+        <div class="field"><label class="label">Market</label><input class="input" id="p_m" value="${UI.escapeHtml(rec.market||'')}"/></div>
+        <div class="field full"><label class="label">Name</label><input class="input" id="p_n" value="${UI.escapeHtml(rec.name)}"/></div>
+      </div>
+      <div class="actions">
+        <button class="btn" id="p_cancel">Cancel</button>
+        <button class="btn primary" id="p_save">Save</button>
+      </div>
+    `);
+    UI.qs('#p_cancel').onclick=()=>UI.closeModal();
+    UI.qs('#p_save').onclick=()=>{
+      try{
+        const rid = UI.qs('#p_id').value.trim();
+        const name = UI.qs('#p_n').value.trim();
+        const market = UI.qs('#p_m').value.trim();
+        if(!rid || !name) throw new Error('ID and name required');
+        if(mode==='add') LIMS.mastersAdd('products', {id:rid, name, market});
+        else LIMS.mastersUpdate('products', id, {name, market});
+        UI.closeModal(); UI.toast('Saved'); render();
+      }catch(e){ UI.toast(e.message); }
+    };
+  }
+
+  function modalInstrument(mode, id){
+    const m = LIMS.getMasters();
+    const rec = id ? m.instruments.find(x=>x.id===id) : {id:'', name:'', status:'Qualified'};
+    UI.openModal((mode==='add'?'Add':'Edit')+' Instrument', `
+      <div class="form">
+        <div class="field"><label class="label">ID</label><input class="input" id="i_id" value="${UI.escapeHtml(rec.id)}" ${mode==='edit'?'disabled':''}/></div>
+        <div class="field"><label class="label">Status</label>
+          <select id="i_s">
+            ${['Qualified','Under Maintenance','Out of Service'].map(x=>`<option ${rec.status===x?'selected':''}>${x}</option>`).join('')}
+          </select>
+        </div>
+        <div class="field full"><label class="label">Name</label><input class="input" id="i_n" value="${UI.escapeHtml(rec.name)}"/></div>
+      </div>
+      <div class="actions">
+        <button class="btn" id="i_cancel">Cancel</button>
+        <button class="btn primary" id="i_save">Save</button>
+      </div>
+    `);
+    UI.qs('#i_cancel').onclick=()=>UI.closeModal();
+    UI.qs('#i_save').onclick=()=>{
+      try{
+        const rid = UI.qs('#i_id').value.trim();
+        const name = UI.qs('#i_n').value.trim();
+        const status = UI.qs('#i_s').value;
+        if(!rid || !name) throw new Error('ID and name required');
+        if(mode==='add') LIMS.mastersAdd('instruments', {id:rid, name, status});
+        else LIMS.mastersUpdate('instruments', id, {name, status});
+        UI.closeModal(); UI.toast('Saved'); render();
+      }catch(e){ UI.toast(e.message); }
+    };
+  }
+
+  function modalTest(mode, id){
+    const m = LIMS.getMasters();
+    const rec = id ? m.tests.find(x=>x.id===id) : {id:'', name:'', unit:'', method:'', specText:''};
+    UI.openModal((mode==='add'?'Add':'Edit')+' Test', `
+      <div class="form">
+        <div class="field"><label class="label">ID</label><input class="input" id="t_id" value="${UI.escapeHtml(rec.id)}" ${mode==='edit'?'disabled':''}/></div>
+        <div class="field"><label class="label">Unit</label><input class="input" id="t_u" value="${UI.escapeHtml(rec.unit||'')}"/></div>
+        <div class="field full"><label class="label">Name</label><input class="input" id="t_n" value="${UI.escapeHtml(rec.name)}"/></div>
+        <div class="field full"><label class="label">Method</label><input class="input" id="t_m" value="${UI.escapeHtml(rec.method||'')}"/></div>
+        <div class="field full"><label class="label">Spec Text (display)</label><input class="input" id="t_s" value="${UI.escapeHtml(rec.specText||'')}"/></div>
+      </div>
+      <div class="actions">
+        <button class="btn" id="t_cancel">Cancel</button>
+        <button class="btn primary" id="t_save">Save</button>
+      </div>
+    `);
+    UI.qs('#t_cancel').onclick=()=>UI.closeModal();
+    UI.qs('#t_save').onclick=()=>{
+      try{
+        const rid = UI.qs('#t_id').value.trim();
+        const name = UI.qs('#t_n').value.trim();
+        const unit = UI.qs('#t_u').value.trim();
+        const method = UI.qs('#t_m').value.trim();
+        const specText = UI.qs('#t_s').value.trim();
+        if(!rid || !name) throw new Error('ID and name required');
+        if(mode==='add') LIMS.mastersAdd('tests', {id:rid, name, unit, method, specText});
+        else LIMS.mastersUpdate('tests', id, {name, unit, method, specText});
+        UI.closeModal(); UI.toast('Saved'); render();
+      }catch(e){ UI.toast(e.message); }
+    };
+  }
+
+  function modalSpec(mode, id){
+    const m = LIMS.getMasters();
+    const rec = id ? m.specs.find(x=>x.id===id) : {id:'', productId:m.products[0]?.id||'', testId:m.tests[0]?.id||'', limits:''};
+    UI.openModal((mode==='add'?'Add':'Edit')+' Spec', `
+      <div class="form">
+        <div class="field"><label class="label">Spec ID</label><input class="input" id="s_id" value="${UI.escapeHtml(rec.id)}" ${mode==='edit'?'disabled':''}/></div>
+        <div class="field"><label class="label">Limits</label><input class="input" id="s_l" value="${UI.escapeHtml(rec.limits||'')}"/></div>
+        <div class="field"><label class="label">Product</label><select id="s_p">${m.products.map(p=>`<option value="${p.id}" ${rec.productId===p.id?'selected':''}>${p.id} • ${UI.escapeHtml(p.name)}</option>`).join('')}</select></div>
+        <div class="field"><label class="label">Test</label><select id="s_t">${m.tests.map(t=>`<option value="${t.id}" ${rec.testId===t.id?'selected':''}>${t.id} • ${UI.escapeHtml(t.name)}</option>`).join('')}</select></div>
+      </div>
+      <div class="actions">
+        <button class="btn" id="s_cancel">Cancel</button>
+        <button class="btn primary" id="s_save">Save</button>
+      </div>
+    `);
+    UI.qs('#s_cancel').onclick=()=>UI.closeModal();
+    UI.qs('#s_save').onclick=()=>{
+      try{
+        const rid = UI.qs('#s_id').value.trim();
+        const productId = UI.qs('#s_p').value;
+        const testId = UI.qs('#s_t').value;
+        const limits = UI.qs('#s_l').value.trim();
+        if(!rid || !limits) throw new Error('Spec ID and limits required');
+        if(mode==='add') LIMS.specAdd({id:rid, productId, testId, limits});
+        else LIMS.specUpdate(id, {productId, testId, limits});
+        UI.closeModal(); UI.toast('Saved'); render();
+      }catch(e){ UI.toast(e.message); }
+    };
+  }
+
+  document.getElementById('addProd').onclick=()=>modalProduct('add');
+  document.getElementById('addInst').onclick=()=>modalInstrument('add');
+  document.getElementById('addTest').onclick=()=>modalTest('add');
+  document.getElementById('addSpec').onclick=()=>modalSpec('add');
+
+  // Delegate edit/delete clicks
+  document.addEventListener('click', (e)=>{
+    const ed = e.target.getAttribute('data-edit');
+    const dl = e.target.getAttribute('data-del');
+    const id = e.target.getAttribute('data-id');
+    if(ed==='prod') modalProduct('edit', id);
+    if(ed==='inst') modalInstrument('edit', id);
+    if(ed==='test') modalTest('edit', id);
+    if(ed==='spec') modalSpec('edit', id);
+
+    if(dl){
+      const kindMap = {prod:'products', inst:'instruments', test:'tests', spec:'specs'};
+      const kind = kindMap[dl];
+      if(!kind) return;
+      const ok = confirm('Delete '+dl+' '+id+'?');
+      if(!ok) return;
+      try{
+        if(kind==='specs') LIMS.specDelete(id);
+        else LIMS.mastersDelete(kind, id);
+        UI.toast('Deleted');
+        render();
+      }catch(err){ UI.toast(err.message); }
+    }
+  });
+
+  // Ensure specs helper
+  document.getElementById('seedBtn').onclick=()=>{
+    const m = LIMS.getMasters();
+    // Ensure each product has at least one spec
+    let added=0;
+    m.products.forEach(p=>{
+      const has = m.specs.some(s=>s.productId===p.id);
+      if(!has && m.tests[0]){
+        const sid = 'SPC-' + Math.floor(1000+Math.random()*8999);
+        try{ LIMS.specAdd({id:sid, productId:p.id, testId:m.tests[0].id, limits:m.tests[0].specText||'N/A'}); added++; }catch(e){}
+      }
+    });
+    UI.toast(added?('Added '+added+' specs'):'Specs already ok');
+    render();
+  };
+
+  render();
+})();
+</script>
+</body></html>

@@ -1,0 +1,25 @@
+/* themes.css – 8 premium themes. Saved in localStorage 'ic_theme' */
+:root[data-theme="gold"]{
+  --brand:#D4AF37; --brand2:#F7D774; --accent:#5A78FF;
+}
+:root[data-theme="rose"]{
+  --brand:#E4A1B0; --brand2:#F6C3CF; --accent:#B78CFF;
+}
+:root[data-theme="blue"]{
+  --brand:#6CA8FF; --brand2:#B6D4FF; --accent:#D4AF37;
+}
+:root[data-theme="emerald"]{
+  --brand:#33D6A6; --brand2:#9CF0D9; --accent:#6CA8FF;
+}
+:root[data-theme="violet"]{
+  --brand:#B78CFF; --brand2:#E0CCFF; --accent:#E4A1B0;
+}
+:root[data-theme="steel"]{
+  --brand:#AFC2D4; --brand2:#E6EEF6; --accent:#6CA8FF;
+}
+:root[data-theme="amber"]{
+  --brand:#FFCA3A; --brand2:#FFE08C; --accent:#5A78FF;
+}
+:root[data-theme="obsidian"]{
+  --brand:#CFA9FF; --brand2:#FFD9A3; --accent:#6CA8FF;
+}

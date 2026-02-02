@@ -1,0 +1,123 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8"/>
+  <meta name="viewport" content="width=device-width, initial-scale=1"/>
+  <link rel="stylesheet" href="css/app.css"/>
+  <link rel="stylesheet" href="css/themes.css"/>
+<title>Backup & Restore – I Connect Pharma LIMS</title>
+</head>
+<body>
+
+  <div class="container">
+    <div class="grid">
+      <div class="card" style="grid-column:span 8;">
+        <div class="hd"><h3>Data Backup / Restore</h3></div>
+        <div class="bd">
+          <div class="row">
+            <button class="btn primary" id="exportBtn">Export JSON Backup</button>
+            <button class="btn" id="resetBtn">Reset Simulator (Admin)</button>
+          </div>
+          <hr/>
+          <div class="small">
+            Import backup JSON (Admin/QA). This replaces current local data.
+          </div>
+          <div class="form" style="margin-top:10px">
+            <div class="field full">
+              <input class="input" id="file" type="file" accept=".json"/>
+            </div>
+            <div class="field full">
+              <button class="btn primary" id="importBtn">Import Backup</button>
+            </div>
+          </div>
+          <div class="card" style="margin-top:12px">
+            <div class="bd small" id="stats">—</div>
+          </div>
+        </div>
+      </div>
+      <div class="card" style="grid-column:span 4;">
+        <div class="hd"><h3>Controls</h3></div>
+        <div class="bd small">
+          <ul>
+            <li>Export captures full state (masters, users, samples, audit).</li>
+            <li>Import replaces current state (use carefully).</li>
+            <li>Reset reseeds demo data.</li>
+          </ul>
+          <div class="hint">All data is stored in browser local storage.</div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script src="js/lims-core.js"></script>
+  <script src="js/ui.js"></script>
+  <script src="js/app-shell.js"></script>
+</body>
+</html>
+
+<script>
+(function(){
+  const user = LIMS.requireAuth();
+  if(!(['admin','qa'].includes(user.role))){
+    UI.toast('Access limited to Admin/QA');
+    location.href='dashboard.html';
+    return;
+  }
+
+  function refresh(){
+    const d = LIMS.getData();
+    UI.qs('#stats').innerHTML = `
+      <div>Total Samples: <b>${d.samples.length}</b></div>
+      <div>Audit Entries: <b>${d.audit.length}</b></div>
+      <div>Products: <b>${d.masters.products.length}</b> • Tests: <b>${d.masters.tests.length}</b> • Specs: <b>${d.masters.specs.length}</b></div>
+      <div class="small">Version: ${UI.escapeHtml(d.meta.version)}</div>
+    `;
+  }
+  refresh();
+
+  UI.qs('#exportBtn').addEventListener('click', ()=>{
+    try{
+      const txt = LIMS.exportJSON();
+      UI.downloadText('IConnect-Pharma-LIMS-backup.json', txt);
+      UI.toast('Backup exported');
+    }catch(e){ UI.toast(e.message); }
+  });
+
+  UI.qs('#importBtn').addEventListener('click', async ()=>{
+    const f = UI.qs('#file').files[0];
+    if(!f){ UI.toast('Select a JSON file'); return; }
+    const text = await f.text();
+    try{
+      await UI.esign({
+        title:'E-Sign: Import backup',
+        actionLabel:'Import',
+        reasonLabel:'Reason for import',
+        note:'Import replaces current simulator data. Audit trail will record import.',
+        onConfirm: async (es)=>{
+          LIMS.importJSON(text);
+          UI.toast('Imported');
+          refresh();
+        }
+      });
+    }catch(e){ UI.toast(e.message); }
+  });
+
+  UI.qs('#resetBtn').addEventListener('click', async ()=>{
+    if(user.role!=='admin'){ UI.toast('Reset allowed only for Admin'); return; }
+    const ok = confirm('Reset will reseed demo data. Continue?');
+    if(!ok) return;
+    await UI.esign({
+      title:'E-Sign: Reset simulator',
+      actionLabel:'Reset',
+      reasonLabel:'Reset justification',
+      note:'Reset is an admin-controlled action.',
+      onConfirm: async (es)=>{
+        LIMS.resetAll();
+        UI.toast('Reset complete');
+        location.href='index.html';
+      }
+    });
+  });
+})();
+</script>
+</body></html>

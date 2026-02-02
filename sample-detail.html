@@ -1,0 +1,289 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8"/>
+  <meta name="viewport" content="width=device-width, initial-scale=1"/>
+  <link rel="stylesheet" href="css/app.css"/>
+  <link rel="stylesheet" href="css/themes.css"/>
+<title>Sample Detail – I Connect Pharma LIMS</title>
+</head>
+<body>
+
+  <div class="container">
+    <div class="grid">
+      <div class="card" style="grid-column:span 8;">
+        <div class="hd">
+          <h3 id="title">Sample</h3>
+          <div class="row">
+            <a class="btn" href="samples.html">Back</a>
+            <a class="btn" id="auditLink" href="#">Audit</a>
+            <a class="btn" id="coaLink" href="#" title="Available after QA approval">CoA</a>
+          </div>
+        </div>
+        <div class="bd">
+          <div class="grid" style="gap:12px">
+            <div class="card" style="grid-column:span 6;">
+              <div class="bd">
+                <div class="small">Product</div>
+                <b id="product">—</b>
+                <div class="small" style="margin-top:10px">Batch</div>
+                <b id="batch">—</b>
+                <div class="small" style="margin-top:10px">Sample Type</div>
+                <b id="stype">—</b>
+              </div>
+            </div>
+            <div class="card" style="grid-column:span 6;">
+              <div class="bd">
+                <div class="small">Assigned To</div>
+                <b id="assignee">—</b>
+                <div class="small" style="margin-top:10px">Status</div>
+                <div id="status">—</div>
+              </div>
+            </div>
+          </div>
+
+          <hr/>
+
+          <div class="row" id="actions"></div>
+
+          <hr/>
+          <h3 style="margin:0 0 10px 0; font-size:14px; letter-spacing:.5px;">Tests</h3>
+          <div class="table-wrap">
+            <table class="table">
+              <thead><tr><th>Test</th><th>Spec</th><th>Instrument</th><th>Result</th><th>Unit</th><th>State</th><th></th></tr></thead>
+              <tbody id="tests"></tbody>
+            </table>
+          </div>
+        </div>
+        <div class="footer">
+          <span class="small">Actions are enabled/disabled based on role + sample state.</span>
+          <span class="small">Use Result Entry screen for controlled edits.</span>
+        </div>
+      </div>
+
+      <div class="card" style="grid-column:span 4;">
+        <div class="hd"><h3>Workflow timeline</h3></div>
+        <div class="bd small" id="timeline">—</div>
+      </div>
+    </div>
+  </div>
+
+  <script src="js/lims-core.js"></script>
+  <script src="js/ui.js"></script>
+  <script src="js/app-shell.js"></script>
+</body>
+</html>
+
+<script>
+(function(){
+  const user = LIMS.requireAuth();
+  const id = new URLSearchParams(location.search).get('id');
+  if(!id){ location.href='samples.html'; return; }
+
+  function specFor(productId, testId){
+    const m = LIMS.getMasters();
+    const s = m.specs.find(x=>x.productId===productId && x.testId===testId);
+    return s ? s.limits : '—';
+  }
+
+  function render(){
+    const s = LIMS.getSample(id);
+    if(!s){ UI.toast('Sample not found'); location.href='samples.html'; return; }
+
+    UI.qs('#title').textContent = s.id;
+    UI.qs('#product').textContent = s.productName;
+    UI.qs('#batch').textContent = s.batchNo;
+    UI.qs('#stype').textContent = s.sampleType;
+    UI.qs('#assignee').textContent = s.assignedToName;
+    UI.qs('#status').innerHTML = UI.badgeForStatus(s.status);
+    UI.qs('#auditLink').href = 'audit.html?sample=' + encodeURIComponent(s.id);
+    UI.qs('#coaLink').href = 'coa.html?id=' + encodeURIComponent(s.id);
+
+    const t = s.workflow;
+    UI.qs('#timeline').innerHTML = `
+      <div>Created: <b>${UI.fmt(s.createdAt)}</b></div>
+      <div>Analysis started: <b>${UI.fmt(t.analysisStartedAt)}</b></div>
+      <div>Submitted: <b>${UI.fmt(t.resultsSubmittedAt)}</b></div>
+      <div>Reviewed: <b>${UI.fmt(t.reviewedAt)}</b></div>
+      <div>QA decision: <b>${UI.fmt(t.qaApprovedAt)}</b></div>
+      <div>CoA generated: <b>${UI.fmt(s.coa.generatedAt)}</b></div>
+      <div>Closed: <b>${UI.fmt(t.closedAt)}</b></div>
+    `;
+
+    const masters = LIMS.getMasters();
+    const trows = s.tests.map(tt=>{
+      const tdef = masters.tests.find(x=>x.id===tt.testId);
+      const tname = tdef?.name || tt.testId;
+      const spec = specFor(s.productId, tt.testId);
+      const inst = tt.instrumentId || '—';
+      const res = tt.result ? `<b>${UI.escapeHtml(tt.result)}</b>` : '<span class="small">Not entered</span>';
+      return `<tr>
+        <td><b>${UI.escapeHtml(tname)}</b><div class="small">${UI.escapeHtml(tt.testId)} • ${UI.escapeHtml(tdef?.method||'')}</div></td>
+        <td class="small">${UI.escapeHtml(spec)}</td>
+        <td>${UI.escapeHtml(inst)}</td>
+        <td>${res}</td>
+        <td class="small">${UI.escapeHtml(tt.unit)}</td>
+        <td class="small">${UI.escapeHtml(tt.state)}</td>
+        <td><a class="btn" href="result-entry.html?id=${encodeURIComponent(s.id)}">Result Entry</a></td>
+      </tr>`;
+    }).join('');
+    UI.qs('#tests').innerHTML = trows;
+
+    const a = UI.qs('#actions');
+    a.innerHTML = '';
+
+    const addLink = (label, href, opts={})=>{
+      const el = document.createElement('a');
+      el.className = 'btn ' + (opts.primary ? 'primary' : '');
+      el.textContent = label;
+      el.href = href;
+      if(opts.disabled){
+        el.style.pointerEvents='none';
+        el.style.opacity='.45';
+      }
+      a.appendChild(el);
+    };
+    const addBtn = (label, onclick, opts={})=>{
+      const b = document.createElement('button');
+      b.className = 'btn ' + (opts.primary ? 'primary' : '');
+      b.textContent = label;
+      if(opts.disabled) b.disabled=true;
+      b.addEventListener('click', onclick);
+      a.appendChild(b);
+    };
+
+    // Common links
+    addLink('Open Result Entry', 'result-entry.html?id='+encodeURIComponent(s.id), {disabled: !(user.role==='analyst' && s.assignedTo===user.id)});
+
+    // Admin actions
+    if(user.role==='admin'){
+      addBtn('Reassign (e-sign)', async ()=>{
+        const analysts = LIMS.getUsers().filter(u=>u.role==='analyst');
+        const body = `
+          <div class="small">Select an analyst to reassign this sample. Requires e-sign.</div>
+          <div class="form" style="margin-top:10px">
+            <div class="field full">
+              <label class="label">Analyst</label>
+              <select id="ra_pick">${analysts.map(x=>`<option value="${x.id}">${UI.escapeHtml(x.displayName)}</option>`).join('')}</select>
+            </div>
+          </div>
+          <div class="actions">
+            <button class="btn" id="ra_cancel">Cancel</button>
+            <button class="btn primary" id="ra_next">Continue</button>
+          </div>`;
+        UI.openModal('Reassign Sample', body);
+        UI.qs('#ra_cancel').onclick=()=>UI.closeModal();
+        UI.qs('#ra_next').onclick=async ()=>{
+          const analystId = UI.qs('#ra_pick').value;
+          UI.closeModal();
+          await UI.esign({
+            title:'E-Sign: Reassign sample',
+            actionLabel:'Reassign',
+            reasonLabel:'Reason for reassignment (ALCOA+)',
+            note:'Reassignment is a controlled action; audit trail will capture old vs new.',
+            onConfirm: async (es)=>{
+              LIMS.assignSample(s.id, analystId, es);
+              UI.toast('Reassigned');
+              render();
+            }
+          });
+        };
+      });
+
+      addBtn('Close (if QA Approved)', async ()=>{
+        const s2 = LIMS.getSample(s.id);
+        if(s2.status!=='QA_APPROVED'){ UI.toast('Close allowed only after QA approval'); return; }
+        await UI.esign({
+          title:'E-Sign: Close sample',
+          actionLabel:'Close',
+          reasonLabel:'Closing justification',
+          note:'Closing finalizes the record (training concept).',
+          onConfirm: async (es)=>{
+            LIMS.closeSample(s.id, es);
+            UI.toast('Closed');
+            render();
+          }
+        });
+      }, {primary:true, disabled: s.status!=='QA_APPROVED'});
+    }
+
+    // Analyst actions
+    if(user.role==='analyst'){
+      const isMine = (s.assignedTo===user.id);
+      addBtn('Start Analysis (e-sign)', async ()=>{
+        await UI.esign({
+          title:'E-Sign: Start analysis',
+          actionLabel:'Start',
+          reasonLabel:'Reason / activity note',
+          note:'Starting analysis sets the analysis start timestamp and creates audit trail entry.',
+          onConfirm: async (es)=>{
+            LIMS.startAnalysis(s.id, es);
+            UI.toast('Analysis started');
+            render();
+          }
+        });
+      }, {primary:true, disabled: !(isMine && s.status==='ASSIGNED')});
+
+      addBtn('Submit Results (e-sign)', async ()=>{
+        await UI.esign({
+          title:'E-Sign: Submit results',
+          actionLabel:'Submit',
+          reasonLabel:'Submission rationale',
+          note:'Submission locks results for review stage (training concept).',
+          onConfirm: async (es)=>{
+            LIMS.submitResults(s.id, es);
+            UI.toast('Submitted for review');
+            render();
+          }
+        });
+      }, {primary:true, disabled: !(isMine && s.status==='IN_ANALYSIS')});
+    }
+
+    // Reviewer actions
+    if(user.role==='reviewer'){
+      addLink('Open Review', 'review.html?id='+encodeURIComponent(s.id), {primary:true, disabled: s.status!=='RESULTS_SUBMITTED'});
+    }
+
+    // QA actions
+    if(user.role==='qa'){
+      addLink('Open QA Approval', 'qa-approval.html?id='+encodeURIComponent(s.id), {primary:true, disabled: s.status!=='IN_REVIEW'});
+      addBtn('Generate CoA', ()=>{
+        try{
+          LIMS.generateCoA(s.id);
+          UI.toast('CoA generated');
+          render();
+        }catch(e){ UI.toast(e.message); }
+      }, {disabled: !(s.status==='QA_APPROVED' || s.status==='CLOSED')});
+      addBtn('Close (e-sign)', async ()=>{
+        const s2 = LIMS.getSample(s.id);
+        if(s2.status!=='QA_APPROVED'){ UI.toast('Close allowed only after QA approval'); return; }
+        await UI.esign({
+          title:'E-Sign: Close sample',
+          actionLabel:'Close',
+          reasonLabel:'Closing justification',
+          onConfirm: async (es)=>{
+            LIMS.closeSample(s.id, es);
+            UI.toast('Closed');
+            render();
+          }
+        });
+      }, {primary:true, disabled: s.status!=='QA_APPROVED'});
+    }
+
+    // CoA button availability
+    const coaLink = UI.qs('#coaLink');
+    if(!(['QA_APPROVED','CLOSED'].includes(s.status))){
+      coaLink.style.pointerEvents='none';
+      coaLink.style.opacity='.45';
+      coaLink.title = 'CoA available only after QA approval';
+    }else{
+      coaLink.style.pointerEvents='auto';
+      coaLink.style.opacity='1';
+      coaLink.title = 'Open CoA';
+    }
+  }
+
+  render();
+})();
+</script>
+</body></html>
